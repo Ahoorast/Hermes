@@ -70,24 +70,27 @@ func (h *Handler) defaultHandler(ctx context.Context, b *bot.Bot, update *models
 		}
 	}
 
-	if handleIfCommand(handleIfParams{
-		Text:    text,
-		Command: CommandAddLink,
-		Invoke: func() {
-			h.handleAddLink(ctx, addLinkParams{Bot: b, ChatID: chatID, Text: text})
+	checks := []handleIfParams{
+		{
+			Text:    text,
+			Command: CommandAddLink,
+			Invoke: func() {
+				h.handleAddLink(ctx, addLinkParams{Bot: b, ChatID: chatID, Text: text})
+			},
 		},
-	}) {
-		return
+		{
+			Text:    text,
+			Command: CommandGetLinks,
+			Invoke: func() {
+				h.handleGetLinks(ctx, getLinksParams{Bot: b, ChatID: chatID})
+			},
+		},
 	}
 
-	if handleIfCommand(handleIfParams{
-		Text:    text,
-		Command: CommandGetLinks,
-		Invoke: func() {
-			h.handleGetLinks(ctx, getLinksParams{Bot: b, ChatID: chatID})
-		},
-	}) {
-		return
+	for _, c := range checks {
+		if handleIfCommand(c) {
+			return
+		}
 	}
 
 	b.SendMessage(ctx, &bot.SendMessageParams{
