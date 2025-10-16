@@ -1,16 +1,18 @@
 package botx
 
 import (
-	"context"
-	"database/sql"
-	"fmt"
-	"log"
-	"os"
-	"strings"
+    "context"
+    "database/sql"
+    "fmt"
+    "log"
+    "os"
 
-	"github.com/ahoora/hermes/db"
-	"github.com/go-telegram/bot"
-	"github.com/go-telegram/bot/models"
+    "github.com/ahoora/hermes/bot/command"
+    "github.com/ahoora/hermes/bot/handlers"
+    "github.com/ahoora/hermes/bot/router"
+    "github.com/ahoora/hermes/db"
+    "github.com/go-telegram/bot"
+    "github.com/go-telegram/bot/models"
 )
 
 type Handler struct {
@@ -33,10 +35,10 @@ func Start(ctx context.Context, store *db.Store) error {
 		return err
 	}
 
-	commands := []models.BotCommand{}
-	for c, desc := range AllCommands() {
-		commands = append(commands, models.BotCommand{Command: string(c), Description: desc})
-	}
+    commands := []models.BotCommand{}
+    for c, desc := range command.All() {
+        commands = append(commands, models.BotCommand{Command: string(c), Description: desc})
+    }
 	_, _ = b.SetMyCommands(ctx, &bot.SetMyCommandsParams{Commands: commands})
 
 	b.Start(ctx)
@@ -48,8 +50,8 @@ func (h *Handler) defaultHandler(ctx context.Context, b *bot.Bot, update *models
 		return
 	}
 
-	text := update.Message.Text
-	chatID := update.Message.Chat.ID
+    text := update.Message.Text
+    chatID := update.Message.Chat.ID
 
 	from := update.Message.From
 	var user *db.User
@@ -70,28 +72,13 @@ func (h *Handler) defaultHandler(ctx context.Context, b *bot.Bot, update *models
 		}
 	}
 
-	checks := []handleIfParams{
-		{
-			Text:    text,
-			Command: CommandAddLink,
-			Invoke: func() {
-				h.handleAddLink(ctx, addLinkParams{Bot: b, ChatID: chatID, Text: text})
-			},
-		},
-		{
-			Text:    text,
-			Command: CommandGetLinks,
-			Invoke: func() {
-				h.handleGetLinks(ctx, getLinksParams{Bot: b, ChatID: chatID})
-			},
-		},
-	}
-
-	for _, c := range checks {
-		if handleIfCommand(c) {
-			return
-		}
-	}
+    r := router.New(
+        router.Route{Command: command.AddLink, Handle: handlers.AddLink},
+        router.Route{Command: command.GetLinks, Handle: handlers.GetLinks},
+    )
+    if r.Dispatch(ctx, router.Params{Bot: b, ChatID: chatID, Text: text, Store: h.Store}) {
+        return
+    }
 
 	b.SendMessage(ctx, &bot.SendMessageParams{
 		ChatID: chatID,
@@ -99,50 +86,9 @@ func (h *Handler) defaultHandler(ctx context.Context, b *bot.Bot, update *models
 	})
 }
 
-type handleIfParams struct {
-    Text    string
-    Command Command
-    Invoke  func()
-}
-
-func handleIfCommand(p handleIfParams) bool {
-    if strings.HasPrefix(p.Text, Prefix(p.Command)) {
-        p.Invoke()
-        return true
-    }
-    return false
-}
-
 func toNullString(s string) sql.NullString {
 	if s == "" {
 		return sql.NullString{Valid: false}
 	}
 	return sql.NullString{String: s, Valid: true}
-}
-
-type addLinkParams struct {
-    Bot    *bot.Bot
-    ChatID int64
-    Text   string
-}
-
-func (h *Handler) handleAddLink(ctx context.Context, p addLinkParams) {
-    parts := strings.Fields(p.Text)
-    if len(parts) < 2 {
-        p.Bot.SendMessage(ctx, &bot.SendMessageParams{ChatID: p.ChatID, Text: "Usage: /addlink <url>"})
-        return
-    }
-
-    link := parts[1]
-    p.Bot.SendMessage(ctx, &bot.SendMessageParams{ChatID: p.ChatID, Text: fmt.Sprintf("✅ Link added: %s", link)})
-}
-
-type getLinksParams struct {
-    Bot    *bot.Bot
-    ChatID int64
-}
-
-func (h *Handler) handleGetLinks(ctx context.Context, p getLinksParams) {
-    msg := "🔗 Saved links:\n"
-    p.Bot.SendMessage(ctx, &bot.SendMessageParams{ChatID: p.ChatID, Text: msg})
 }
