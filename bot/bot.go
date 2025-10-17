@@ -35,10 +35,7 @@ func Start(ctx context.Context, store *db.Store) error {
 		return err
 	}
 
-    commands := []models.BotCommand{}
-    for c, desc := range command.All() {
-        commands = append(commands, models.BotCommand{Command: string(c), Description: desc})
-    }
+    commands := command.All()
 	_, _ = b.SetMyCommands(ctx, &bot.SetMyCommandsParams{Commands: commands})
 
 	b.Start(ctx)
